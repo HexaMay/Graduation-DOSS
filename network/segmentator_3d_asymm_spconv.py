@@ -1,44 +1,54 @@
 # -*- coding:utf-8 -*-
 
 import numpy as np
-import spconv
+import spconv.pytorch as spconv
 import torch
 from torch import nn
 
 
+def replace_feature(x, features):
+    return x.replace_feature(features)
+
+
+def _k(indice_key, suffix):
+    if indice_key is None:
+        return None
+    return f"{indice_key}{suffix}"
+
+
 def conv3x3(in_planes, out_planes, stride=1, indice_key=None):
     return spconv.SubMConv3d(in_planes, out_planes, kernel_size=3, stride=stride,
-                             padding=1, bias=False, indice_key=indice_key)
+                             padding=1, bias=False, indice_key=_k(indice_key, "_k333"))
 
 
 def conv1x3(in_planes, out_planes, stride=1, indice_key=None):
     return spconv.SubMConv3d(in_planes, out_planes, kernel_size=(1, 3, 3), stride=stride,
-                             padding=(0, 1, 1), bias=False, indice_key=indice_key)
+                             padding=(0, 1, 1), bias=False, indice_key=_k(indice_key, "_k133"))
 
 
 def conv1x1x3(in_planes, out_planes, stride=1, indice_key=None):
     return spconv.SubMConv3d(in_planes, out_planes, kernel_size=(1, 1, 3), stride=stride,
-                             padding=(0, 0, 1), bias=False, indice_key=indice_key)
+                             padding=(0, 0, 1), bias=False, indice_key=_k(indice_key, "_k113"))
 
 
 def conv1x3x1(in_planes, out_planes, stride=1, indice_key=None):
     return spconv.SubMConv3d(in_planes, out_planes, kernel_size=(1, 3, 1), stride=stride,
-                             padding=(0, 1, 0), bias=False, indice_key=indice_key)
+                             padding=(0, 1, 0), bias=False, indice_key=_k(indice_key, "_k131"))
 
 
 def conv3x1x1(in_planes, out_planes, stride=1, indice_key=None):
     return spconv.SubMConv3d(in_planes, out_planes, kernel_size=(3, 1, 1), stride=stride,
-                             padding=(1, 0, 0), bias=False, indice_key=indice_key)
+                             padding=(1, 0, 0), bias=False, indice_key=_k(indice_key, "_k311"))
 
 
 def conv3x1(in_planes, out_planes, stride=1, indice_key=None):
     return spconv.SubMConv3d(in_planes, out_planes, kernel_size=(3, 1, 3), stride=stride,
-                             padding=(1, 0, 1), bias=False, indice_key=indice_key)
+                             padding=(1, 0, 1), bias=False, indice_key=_k(indice_key, "_k313"))
 
 
 def conv1x1(in_planes, out_planes, stride=1, indice_key=None):
     return spconv.SubMConv3d(in_planes, out_planes, kernel_size=1, stride=stride,
-                             padding=1, bias=False, indice_key=indice_key)
+                             padding=1, bias=False, indice_key=_k(indice_key, "_k111"))
 
 
 class ResContextBlock(nn.Module):
@@ -70,21 +80,21 @@ class ResContextBlock(nn.Module):
 
     def forward(self, x):
         shortcut = self.conv1(x)
-        shortcut.features = self.act1(shortcut.features)
-        shortcut.features = self.bn0(shortcut.features)
+        shortcut = replace_feature(shortcut, self.act1(shortcut.features))
+        shortcut = replace_feature(shortcut, self.bn0(shortcut.features))
 
         shortcut = self.conv1_2(shortcut)
-        shortcut.features = self.act1_2(shortcut.features)
-        shortcut.features = self.bn0_2(shortcut.features)
+        shortcut = replace_feature(shortcut, self.act1_2(shortcut.features))
+        shortcut = replace_feature(shortcut, self.bn0_2(shortcut.features))
 
         x = self.conv2(x)
-        x.features = self.act2(x.features)
-        x.features = self.bn1(x.features)
+        x = replace_feature(x, self.act2(x.features))
+        x = replace_feature(x, self.bn1(x.features))
 
         x = self.conv3(x)
-        x.features = self.act3(x.features)
-        x.features = self.bn2(x.features)
-        x.features = x.features + shortcut.features
+        x = replace_feature(x, self.act3(x.features))
+        x = replace_feature(x, self.bn2(x.features))
+        x = replace_feature(x, x.features + shortcut.features)
 
         return x
 
@@ -129,22 +139,22 @@ class ResBlock(nn.Module):
 
     def forward(self, x):
         shortcut = self.conv1(x)
-        shortcut.features = self.act1(shortcut.features)
-        shortcut.features = self.bn0(shortcut.features)
+        shortcut = replace_feature(shortcut, self.act1(shortcut.features))
+        shortcut = replace_feature(shortcut, self.bn0(shortcut.features))
 
         shortcut = self.conv1_2(shortcut)
-        shortcut.features = self.act1_2(shortcut.features)
-        shortcut.features = self.bn0_2(shortcut.features)
+        shortcut = replace_feature(shortcut, self.act1_2(shortcut.features))
+        shortcut = replace_feature(shortcut, self.bn0_2(shortcut.features))
 
         x = self.conv2(x)
-        x.features = self.act2(x.features)
-        x.features = self.bn1(x.features)
+        x = replace_feature(x, self.act2(x.features))
+        x = replace_feature(x, self.bn1(x.features))
 
         x = self.conv3(x)
-        x.features = self.act3(x.features)
-        x.features = self.bn2(x.features)
+        x = replace_feature(x, self.act3(x.features))
+        x = replace_feature(x, self.bn2(x.features))
 
-        x.features = x.features + shortcut.features
+        x = replace_feature(x, x.features + shortcut.features)
 
         if self.pooling:
             resB = self.pool(x)
@@ -187,25 +197,25 @@ class UpBlock(nn.Module):
 
     def forward(self, x, skip):
         x = self.trans_dilao(x)
-        x.features = self.trans_act(x.features)
-        x.features = self.trans_bn(x.features)
+        x = replace_feature(x, self.trans_act(x.features))
+        x = replace_feature(x, self.trans_bn(x.features))
 
         ## upsample
         x = self.up_subm(x)
 
-        x.features = x.features + skip.features
+        x = replace_feature(x, x.features + skip.features)
 
         x = self.conv1(x)
-        x.features = self.act1(x.features)
-        x.features = self.bn1(x.features)
+        x = replace_feature(x, self.act1(x.features))
+        x = replace_feature(x, self.bn1(x.features))
 
         x = self.conv2(x)
-        x.features = self.act2(x.features)
-        x.features = self.bn2(x.features)
+        x = replace_feature(x, self.act2(x.features))
+        x = replace_feature(x, self.bn2(x.features))
 
         x = self.conv3(x)
-        x.features = self.act3(x.features)
-        x.features = self.bn3(x.features)
+        x = replace_feature(x, self.act3(x.features))
+        x = replace_feature(x, self.bn3(x.features))
 
         return x
 
@@ -227,19 +237,19 @@ class ReconBlock(nn.Module):
 
     def forward(self, x):
         shortcut = self.conv1(x)
-        shortcut.features = self.bn0(shortcut.features)
-        shortcut.features = self.act1(shortcut.features)
+        shortcut = replace_feature(shortcut, self.bn0(shortcut.features))
+        shortcut = replace_feature(shortcut, self.act1(shortcut.features))
 
         shortcut2 = self.conv1_2(x)
-        shortcut2.features = self.bn0_2(shortcut2.features)
-        shortcut2.features = self.act1_2(shortcut2.features)
+        shortcut2 = replace_feature(shortcut2, self.bn0_2(shortcut2.features))
+        shortcut2 = replace_feature(shortcut2, self.act1_2(shortcut2.features))
 
         shortcut3 = self.conv1_3(x)
-        shortcut3.features = self.bn0_3(shortcut3.features)
-        shortcut3.features = self.act1_3(shortcut3.features)
-        shortcut.features = shortcut.features + shortcut2.features + shortcut3.features
+        shortcut3 = replace_feature(shortcut3, self.bn0_3(shortcut3.features))
+        shortcut3 = replace_feature(shortcut3, self.act1_3(shortcut3.features))
+        shortcut = replace_feature(shortcut, shortcut.features + shortcut2.features + shortcut3.features)
 
-        shortcut.features = shortcut.features * x.features
+        shortcut = replace_feature(shortcut, shortcut.features * x.features)
 
         return shortcut
 
@@ -266,7 +276,7 @@ class Decoder(nn.Module):
 
         up0e = self.ReconNet(up1e)
 
-        up0e.features = torch.cat((up0e.features, up1e.features), 1)
+        up0e = replace_feature(up0e, torch.cat((up0e.features, up1e.features), 1))
 
         logits_normal = self.logits(up0e)
         logits_normal = logits_normal.dense()

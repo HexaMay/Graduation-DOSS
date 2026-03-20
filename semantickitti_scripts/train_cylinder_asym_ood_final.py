@@ -16,7 +16,15 @@ from builder import data_builder, model_builder
 from config.config import load_config_data
 
 from utils.load_save_util import load_checkpoint
-from torch.utils.tensorboard import SummaryWriter
+try:
+    from torch.utils.tensorboard import SummaryWriter
+except ModuleNotFoundError:
+    class SummaryWriter:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def add_scalar(self, *args, **kwargs):
+            pass
 
 from utils import loss_functions
 import pickle
@@ -29,7 +37,7 @@ warnings.filterwarnings("ignore")
 
 
 def main(args):
-    pytorch_device = torch.device('cuda:0')
+    pytorch_device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
     config_path = args.config_path
 
@@ -171,7 +179,7 @@ def main(args):
             loss_lovasz = lovasz_softmax(torch.nn.functional.softmax(y_in_normal), (voxel_label_tensor - 1), ignore=-1)
             loss_sem = sum(loss_sem) + loss_lovasz
 
-            pt_label_origin = pt_label_origin.long().cuda() - 1
+            pt_label_origin = pt_label_origin.long().to(pytorch_device) - 1
             # 0~17, 66
             pt_label_origin[pt_label_origin < 0] = 66
 
@@ -292,7 +300,7 @@ def main(args):
                 val_loss_lovasz = lovasz_softmax(torch.nn.functional.softmax(y_in_normal), (val_label_tensor - 1), ignore=-1)
                 val_loss_sem = sum(val_loss_sem) + val_loss_lovasz
 
-                pt_label_origin = pt_label_origin.long().cuda() - 1
+                pt_label_origin = pt_label_origin.long().to(pytorch_device) - 1
                 pt_label_origin[pt_label_origin < 0] = 66
 
                 val_loss_center = loss_center_func(y_in_normal_valid, pt_label_origin.squeeze(), is_train=False)

@@ -16,7 +16,15 @@ from builder import data_builder, model_builder
 from config.config import load_config_data
 
 from utils.load_save_util import load_checkpoint
-from torch.utils.tensorboard import SummaryWriter
+try:
+    from torch.utils.tensorboard import SummaryWriter
+except ModuleNotFoundError:
+    class SummaryWriter:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def add_scalar(self, *args, **kwargs):
+            pass
 
 from utils import loss_functions
 import pickle
@@ -29,7 +37,7 @@ warnings.filterwarnings("ignore")
 
 
 def main(args):
-    pytorch_device = torch.device('cuda:0')
+    pytorch_device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
     config_path = args.config_path
 
@@ -123,20 +131,21 @@ def main(args):
         if epoch == 0 and os.path.exists(model_load_path):
             # load mavs and counts of CenterLoss for subsequent training (put mavs_current.pickle and previous_count.pickle in model_load dir)
             mav_load_path = os.path.join(os.path.dirname(model_load_path), "mavs_current.pickle")
-            with open(mav_load_path, "rb") as h1:
-                print("Storaged mav loaded.")
-                mavs = pickle.load(h1)
-                mav_tensor = torch.zeros(num_class, num_class).to(pytorch_device)
-                for key in mavs.keys():
-                    mav_tensor[key] = mavs[key]
-                mavs = mav_tensor
-            loss_center_func.previous_features = mavs
-
             count_load_path = os.path.join(os.path.dirname(model_load_path), "previous_count.pickle")
-            with open(count_load_path, "rb") as h2:
-                print("Storaged previous_count loaded.")
-                previous_count = pickle.load(h2)
-            loss_center_func.previous_count = previous_count
+            if os.path.exists(mav_load_path) and os.path.exists(count_load_path):
+                with open(mav_load_path, "rb") as h1:
+                    print("Storaged mav loaded.")
+                    mavs = pickle.load(h1)
+                    mav_tensor = torch.zeros(num_class, num_class).to(pytorch_device)
+                    for key in mavs.keys():
+                        mav_tensor[key] = mavs[key]
+                    mavs = mav_tensor
+                loss_center_func.previous_features = mavs
+
+                with open(count_load_path, "rb") as h2:
+                    print("Storaged previous_count loaded.")
+                    previous_count = pickle.load(h2)
+                loss_center_func.previous_count = previous_count
             
         if epoch and loss_contrastive_func is not None:
             mavs = loss_center_func.read()
@@ -178,7 +187,7 @@ def main(args):
             loss_lovasz = lovasz_softmax(torch.nn.functional.softmax(y_in_normal), (voxel_label_tensor - 1), ignore=-1)
             loss_sem = sum(loss_sem) + loss_lovasz
 
-            pt_label_origin = pt_label_origin.long().cuda() - 1
+            pt_label_origin = pt_label_origin.long().to(pytorch_device) - 1
             # 0~11, 66
             pt_label_origin[pt_label_origin < 0] = 66
 
@@ -300,7 +309,7 @@ def main(args):
                                              ignore=-1)
                 val_loss_sem = sum(val_loss_sem) + val_loss_lovasz
 
-                pt_label_origin = pt_label_origin.long().cuda() - 1
+                pt_label_origin = pt_label_origin.long().to(pytorch_device) - 1
                 pt_label_origin[pt_label_origin < 0] = 66
 
                 val_loss_center = loss_center_func(y_out_normal_valid, pt_label_origin.squeeze(), is_train=False)

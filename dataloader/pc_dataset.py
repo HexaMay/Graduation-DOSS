@@ -161,7 +161,10 @@ class SemKITTI_nusc_panop(data.Dataset):
             nuscenesyaml = yaml.safe_load(stream)
         self.learning_map = nuscenesyaml['learning_map']
 
-        self.nusc_infos = data['infos']
+        if isinstance(data, dict) and 'infos' in data:
+            self.nusc_infos = data['infos']
+        else:
+            self.nusc_infos = data
         self.data_path = data_path
         self.nusc = nusc
 
@@ -169,10 +172,36 @@ class SemKITTI_nusc_panop(data.Dataset):
         'Denotes the total number of samples'
         return len(self.nusc_infos)
 
+    def _resolve_lidar_info(self, info):
+        lidar_sd_token = None
+        lidar_path = None
+
+        if isinstance(info, dict):
+            if 'data' in info and isinstance(info['data'], dict) and 'LIDAR_TOP' in info['data']:
+                lidar_sd_token = info['data']['LIDAR_TOP']
+            elif 'token' in info:
+                lidar_sd_token = self.nusc.get('sample', info['token'])['data']['LIDAR_TOP']
+
+            if 'lidar_path' in info:
+                lidar_path = info['lidar_path'].replace('\\', '/')
+                if 'samples/' in lidar_path:
+                    lidar_path = lidar_path[lidar_path.find('samples/'):]
+                elif 'sweeps/' in lidar_path:
+                    lidar_path = lidar_path[lidar_path.find('sweeps/'):]
+                elif lidar_path.startswith('data/nuscenes/'):
+                    lidar_path = lidar_path[len('data/nuscenes/'):]
+
+        if lidar_sd_token is None:
+            raise KeyError("Cannot resolve LIDAR_TOP token from nuScenes info.")
+
+        if lidar_path is None:
+            lidar_path = self.nusc.get('sample_data', lidar_sd_token)['filename']
+
+        return lidar_sd_token, lidar_path
+
     def __getitem__(self, index):
         info = self.nusc_infos[index]
-        lidar_path = info['lidar_path'][16:]
-        lidar_sd_token = self.nusc.get('sample', info['token'])['data']['LIDAR_TOP']
+        lidar_sd_token, lidar_path = self._resolve_lidar_info(info)
         lidarseg_labels_filename = os.path.join(self.nusc.dataroot,
                                                 self.nusc.get('panoptic', lidar_sd_token)['filename'])
 
@@ -200,7 +229,10 @@ class SemKITTI_nusc(data.Dataset):
             nuscenesyaml = yaml.safe_load(stream)
         self.learning_map = nuscenesyaml['learning_map']
 
-        self.nusc_infos = data['infos']
+        if isinstance(data, dict) and 'infos' in data:
+            self.nusc_infos = data['infos']
+        else:
+            self.nusc_infos = data
         self.data_path = data_path
         self.nusc = nusc
         self.imageset = imageset
@@ -209,12 +241,37 @@ class SemKITTI_nusc(data.Dataset):
         'Denotes the total number of samples'
         return len(self.nusc_infos)
 
+    def _resolve_lidar_info(self, info):
+        lidar_sd_token = None
+        lidar_path = None
+
+        if isinstance(info, dict):
+            if 'data' in info and isinstance(info['data'], dict) and 'LIDAR_TOP' in info['data']:
+                lidar_sd_token = info['data']['LIDAR_TOP']
+            elif 'token' in info:
+                lidar_sd_token = self.nusc.get('sample', info['token'])['data']['LIDAR_TOP']
+
+            if 'lidar_path' in info:
+                lidar_path = info['lidar_path'].replace('\\', '/')
+                if 'samples/' in lidar_path:
+                    lidar_path = lidar_path[lidar_path.find('samples/'):]
+                elif 'sweeps/' in lidar_path:
+                    lidar_path = lidar_path[lidar_path.find('sweeps/'):]
+                elif lidar_path.startswith('data/nuscenes/'):
+                    lidar_path = lidar_path[len('data/nuscenes/'):]
+
+        if lidar_sd_token is None:
+            raise KeyError("Cannot resolve LIDAR_TOP token from nuScenes info.")
+
+        if lidar_path is None:
+            lidar_path = self.nusc.get('sample_data', lidar_sd_token)['filename']
+
+        return lidar_sd_token, lidar_path
+
     def __getitem__(self, index):
         info = self.nusc_infos[index]
-        lidar_path = info['lidar_path'][16:]
+        lidar_sd_token, lidar_path = self._resolve_lidar_info(info)
         points = np.fromfile(os.path.join(self.data_path, lidar_path), dtype=np.float32, count=-1).reshape([-1, 5])
-
-        lidar_sd_token = self.nusc.get('sample', info['token'])['data']['LIDAR_TOP']
 
         if self.imageset.find('test') != -1:
             points_label = np.expand_dims(np.zeros_like(points[:, 0], dtype=int), axis=1)

@@ -5,6 +5,15 @@ from dataloader.dataset_semantickitti import get_model_class, collate_fn_BEV, co
 from dataloader.pc_dataset import get_pc_model_class
 
 
+def _infer_nuscenes_version(*imageset_paths):
+    merged = " ".join(str(p).lower() for p in imageset_paths)
+    if "mini" in merged:
+        return "v1.0-mini"
+    if "test" in merged:
+        return "v1.0-test"
+    return "v1.0-trainval"
+
+
 def build(dataset_config,
           train_dataloader_config,
           val_dataloader_config,
@@ -23,7 +32,8 @@ def build(dataset_config,
     nusc=None
     if "nusc" in dataset_config['pc_dataset_type']:
         from nuscenes import NuScenes
-        nusc = NuScenes(version='v1.0-trainval', dataroot=data_path, verbose=True)
+        nusc_version = _infer_nuscenes_version(train_imageset, val_imageset)
+        nusc = NuScenes(version=nusc_version, dataroot=data_path, verbose=True)
 
     train_pt_dataset = SemKITTI(data_path, imageset=train_imageset,
                                 return_ref=train_ref, label_mapping=label_mapping, nusc=nusc)
